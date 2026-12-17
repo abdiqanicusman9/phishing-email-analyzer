@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "phish-analyzer"
+version = "1.0.0"
+description = "Analyze .eml files for phishing: headers, SPF/DKIM/DMARC and suspicious links"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = []
+
+[project.optional-dependencies]
+dns = ["dnspython>=2.4"]
+dev = ["pytest>=7"]
+
+[project.scripts]
+phish-analyzer = "phish_analyzer.cli:main"
+
+[tool.setuptools]
+packages = ["phish_analyzer"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
