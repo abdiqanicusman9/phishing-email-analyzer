@@ -1,4 +1,4 @@
-﻿# Phishing Email Analyzer
+# Phishing Email Analyzer
 
 A command-line tool that inspects raw email files (`.eml`) and reports signs of
 phishing: spoofed senders, failed SPF/DKIM/DMARC checks, deceptive links and
@@ -7,27 +7,15 @@ dangerous attachments. Each finding has a severity, and together they produce a
 
 Pure Python standard library. No API keys, nothing is uploaded anywhere.
 
-```
-================================================================
-File:     samples/phishing_paypal.eml
-Subject:  Security Alert: Your account will be closed - verify your account
-From:     PayPal Security <service@paypal.com> <alert@paypa1-security.com>
-Reply-To: support-team@freemail-help.top
-Auth:     SPF=fail  DKIM=none  DMARC=fail
-Links:    3 found
-----------------------------------------------------------------
-  [HIGH  ] headers     Display name shows address on paypal.com but real sender is paypa1-security.com
-  [HIGH  ] auth        SPF fail
-  [HIGH  ] auth        DMARC fail
-  [HIGH  ] links       Link uses a raw IP address: http://198.51.100.23/login.php
-  [HIGH  ] links       Link text shows www.paypal.com but points to 198.51.100.23: ...
-  [HIGH  ] links       Brand 'paypal' used in subdomain of account-check.xyz: ...
-  [MEDIUM] headers     Reply-To domain (freemail-help.top) differs from From domain (paypa1-security.com)
-  [MEDIUM] links       URL shortener hides the real destination: https://bit.ly/3xYz-paypal
-  ...
-----------------------------------------------------------------
-Risk score: 100/100  ->  LIKELY PHISHING
-```
+![tests](https://github.com/abdiqanicusman9/phishing-email-analyzer/actions/workflows/tests.yml/badge.svg)
+
+### A phishing email: 100/100, likely phishing
+
+![Analyzer flagging a fake PayPal phishing email](docs/phishing-result.png)
+
+### A real newsletter: 0/100, probably safe
+
+![Analyzer passing a legitimate email](docs/safe-result.png)
 
 ## What it checks
 
