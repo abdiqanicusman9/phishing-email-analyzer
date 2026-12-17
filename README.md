@@ -1,107 +1,77 @@
-# Phishing Email Analyzer
-
-A command-line tool that inspects raw email files (`.eml`) and reports signs of
-phishing: spoofed senders, failed SPF/DKIM/DMARC checks, deceptive links and
-dangerous attachments. Each finding has a severity, and together they produce a
-**risk score from 0 to 100** and a verdict.
-
-Pure Python standard library. No API keys, nothing is uploaded anywhere.
+# phishing-email-analyzer
 
 ![tests](https://github.com/abdiqanicusman9/phishing-email-analyzer/actions/workflows/tests.yml/badge.svg)
 
-### A phishing email: 100/100, likely phishing
+A command-line tool that reads a saved email (`.eml`) and tells you how likely it is to be
+phishing. It looks at who the email really came from, whether it passed SPF, DKIM and
+DMARC, where its links actually go, and what's attached, then adds it all up into a score
+from 0 to 100.
 
-![Analyzer flagging a fake PayPal phishing email](docs/phishing-result.png)
+It only uses Python's standard library and never sends the email anywhere.
 
-### A real newsletter: 0/100, probably safe
+![a fake PayPal email scoring 100](docs/phishing-result.png)
 
-![Analyzer passing a legitimate email](docs/safe-result.png)
+## Why I built this
 
-## What it checks
+Most phishing advice is "check the sender and hover over links". I wanted to turn that
+into actual checks: what does a spoofed sender look like in the headers, what does
+`spf=fail` mean, how do attackers make a link look like paypal.com when it isn't. Writing
+the rules was the best way I found to learn them.
 
-| Area | Checks |
-|---|---|
-| **Headers** | Reply-To and Return-Path domains that differ from From; display names that fake an address or brand (`"PayPal <service@paypal.com>" <x@evil.com>`); auto-generated looking sender domains; missing `Received` hops |
-| **Authentication** | SPF, DKIM and DMARC results from `Authentication-Results` / `Received-SPF`. With `--dns`, also looks up the sender's published SPF and DMARC records (missing record, `+all`, `p=none`) |
-| **Links** | Raw IP hosts, punycode look-alikes (`xn--`), URL shorteners, `@` tricks, brand names in subdomains (`paypal.com.evil.xyz`), link text that shows one domain but points to another, `javascript:`/`data:` links, plain `http`, uncommon TLDs |
-| **Attachments** | Executable and macro types (`.exe`, `.js`, `.iso`, `.docm` ...) and archive or HTML attachments |
-| **Content** | Urgent or pressure phrases ("verify your account", "within 24 hours") |
+## What it looks for
 
-### Scoring
+- **The sender.** A display name that pretends to be an address or a brand on another
+  domain (`"PayPal <service@paypal.com>" <alert@paypa1-security.com>`), and Reply-To or
+  Return-Path domains that don't match the From domain.
+- **Authentication.** The SPF, DKIM and DMARC results your mail provider recorded. With
+  `--dns` it also looks up the sender's own SPF and DMARC records (missing, `+all`, `p=none`).
+- **Links.** Raw IP addresses, look-alike punycode domains, URL shorteners, the `@` trick,
+  a brand name used as a subdomain (`paypal.com.account-check.xyz`), link text that shows
+  one site but points to another, plain `http`, and odd top-level domains.
+- **Attachments.** Executables and macro files (`.exe`, `.js`, `.iso`, `.docm` and so on),
+  and archives or HTML files, which are often used to smuggle the real payload.
+- **Wording.** Pressure phrases like "verify your account" or "within 24 hours".
 
-| Severity | Points |
-|---|---|
-| high | 30 |
-| medium | 15 |
-| low | 5 |
+Each finding is high (30 points), medium (15) or low (5). The total is capped at 100:
+60 and up is likely phishing, 30 to 59 is suspicious, under 30 is probably fine.
 
-Score is capped at 100. **60+** = likely phishing, **30â€“59** = suspicious, below 30 = probably safe.
-
-## Install
-
-Requires Python 3.9+.
+## Running it
 
 ```bash
 git clone https://github.com/abdiqanicusman9/phishing-email-analyzer.git
 cd phishing-email-analyzer
-pip install -e .            # basic
-pip install -e ".[dns]"     # with live SPF/DMARC lookups
+pip install -e .                 # add ".[dns]" for the DNS lookups
+
+python -m phish_analyzer samples/phishing_paypal.eml
+python -m phish_analyzer suspicious.eml --dns
+python -m phish_analyzer *.eml --json > report.json
 ```
 
-## Usage
+It exits with code 1 if anything scores 60 or more, so it can be used in a script.
 
-```bash
-phish-analyzer samples/phishing_paypal.eml
-phish-analyzer suspicious.eml --dns          # include DNS record checks
-phish-analyzer *.eml --json > report.json    # machine-readable output
-python -m phish_analyzer mail.eml            # works without installing
-```
+To get an `.eml` file: in Gmail open the message, then the three-dot menu, then
+"Download message". In Outlook, use File, then Save As. On Windows, rename the file to
+something short first; file names with emoji are a pain to type in PowerShell.
 
-The exit code is `1` when any file scores 60 or more, so you can use it in scripts.
+For comparison, a normal newsletter from my inbox:
 
-**How to get an `.eml` file:** in Gmail open the message, â‹® â†’ *Download message*.
-In Outlook, drag the message to a folder or use *File â†’ Save As*.
-Thunderbird: *File â†’ Save As â†’ File*.
-
-## Run the tests
-
-```bash
-pip install -e ".[dev]"
-pytest
-```
-
-Tests run automatically on every push through GitHub Actions.
+![a real newsletter scoring 0](docs/safe-result.png)
 
 ## How it works
 
-1. `email.parser` turns the raw message into headers and MIME parts.
-2. **Header checks** compare the registrable domain of From, Reply-To and Return-Path.
-3. **Auth checks** read what the receiving mail server recorded about SPF
-   (is the sending IP allowed?), DKIM (is the signature valid?) and DMARC
-   (do they align with the From domain?).
-4. **Link checks** pull every `<a href>` from HTML parts (keeping the visible text)
-   and every URL from text parts, then test each against the rules above.
-5. Findings are weighted and summed into the score.
+`email.parser` splits the message into headers and parts. The header checks compare the
+registrable domain of From, Reply-To and Return-Path. The auth checks read the
+`Authentication-Results` header. The link checks pull every `<a href>` from the HTML (keeping
+the visible text, which is what makes the "shows one site, goes to another" check
+possible) plus every URL in the plain text. Everything is in `phish_analyzer/analyzer.py`.
 
-## Limitations
+Tests: `pip install -e ".[dev]"` then `pytest`.
 
-- It trusts the `Authentication-Results` header your mail provider added. It does
-  not re-verify DKIM signatures itself.
-- Domain comparison uses a simple "last two labels" rule (with common `co.uk`-style
-  exceptions), not the full Public Suffix List.
-- It is a heuristic triage tool, not a replacement for a mail gateway. Always
-  double-check before acting on its verdict.
+## Limits
 
-## Project layout
+It trusts the `Authentication-Results` header your provider added and doesn't re-verify
+DKIM signatures. Domain comparison uses a simple last-two-labels rule (with `co.uk`-style
+exceptions), not the full Public Suffix List. It's a triage tool: a high score means "look
+closer", not proof.
 
-```
-phish_analyzer/
-  analyzer.py   # all checks and scoring
-  cli.py        # command-line interface
-samples/        # one phishing and one legitimate example email
-tests/          # pytest suite
-```
-
-## License
-
-MIT
+MIT licence.
